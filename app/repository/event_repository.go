@@ -78,14 +78,17 @@ func scanEvent(s rowScanner) (model.Event, error) {
 	return event, err
 }
 
-func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event, error) {
+func (r *EventRepository) findOne(ctx context.Context, db DBTX, id int64, forShare bool) (*model.Event, error) {
 	query := `SELECT ` + eventSelectColumns + `
 		FROM events e
 		LEFT JOIN categories c ON c.id = e.category_id
 		LEFT JOIN users u ON u.id = e.organizer_id
 		WHERE e.id = $1`
+	if forShare {
+		query += ` FOR SHARE OF e`
+	}
 
-	event, err := scanEvent(r.pool.QueryRow(ctx, query, id))
+	event, err := scanEvent(db.QueryRow(ctx, query, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -94,6 +97,15 @@ func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event,
 	}
 
 	return &event, nil
+}
+
+func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event, error) {
+	return r.findOne(ctx, r.pool, id, false)
+}
+
+// FindByIDWithTx membaca event dalam transaksi dengan row lock FOR SHARE agar aman dari cancel bersamaan.
+func (r *EventRepository) FindByIDWithTx(ctx context.Context, tx DBTX, id int64) (*model.Event, error) {
+	return r.findOne(ctx, tx, id, true)
 }
 
 func (r *EventRepository) FindAll(ctx context.Context, q model.EventListQuery) ([]model.Event, int64, error) {
