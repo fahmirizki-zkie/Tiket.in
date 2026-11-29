@@ -45,20 +45,20 @@ func (r *EventRepository) Create(ctx context.Context, event *model.Event) error 
 	).Scan(&event.ID, &event.CreatedAt, &event.UpdatedAt)
 }
 
-func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event, error) {
-	query := `
-		SELECT 
-			e.id, e.organizer_id, e.category_id, e.title, e.description, 
-			e.location, e.start_at, e.end_at, e.status, e.created_at, e.updated_at,
-			COALESCE(c.name, '') AS category_name,
-			COALESCE(u.name, '') AS organizer_name
-		FROM events e
-		LEFT JOIN categories c ON c.id = e.category_id
-		LEFT JOIN users u ON u.id = e.organizer_id
-		WHERE e.id = $1`
+type rowScanner interface {
+	Scan(dest ...any) error
+}
 
+const eventSelectColumns = `
+	e.id, e.organizer_id, e.category_id, e.title, e.description,
+	e.location, e.start_at, e.end_at, e.status, e.created_at, e.updated_at,
+	e.cancellation_reason, e.cancelled_at,
+	COALESCE(c.name, '') AS category_name,
+	COALESCE(u.name, '') AS organizer_name`
+
+func scanEvent(s rowScanner) (model.Event, error) {
 	var event model.Event
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := s.Scan(
 		&event.ID,
 		&event.OrganizerID,
 		&event.CategoryID,
@@ -70,9 +70,25 @@ func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event,
 		&event.Status,
 		&event.CreatedAt,
 		&event.UpdatedAt,
+		&event.CancellationReason,
+		&event.CancelledAt,
 		&event.CategoryName,
 		&event.OrganizerName,
 	)
+	return event, err
+}
+
+func (r *EventRepository) findOne(ctx context.Context, db DBTX, id int64, forShare bool) (*model.Event, error) {
+	query := `SELECT ` + eventSelectColumns + `
+		FROM events e
+		LEFT JOIN categories c ON c.id = e.category_id
+		LEFT JOIN users u ON u.id = e.organizer_id
+		WHERE e.id = $1`
+	if forShare {
+		query += ` FOR SHARE OF e`
+	}
+
+	event, err := scanEvent(db.QueryRow(ctx, query, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -81,6 +97,15 @@ func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event,
 	}
 
 	return &event, nil
+}
+
+func (r *EventRepository) FindByID(ctx context.Context, id int64) (*model.Event, error) {
+	return r.findOne(ctx, r.pool, id, false)
+}
+
+// FindByIDWithTx membaca event dalam transaksi dengan row lock FOR SHARE agar aman dari cancel bersamaan.
+func (r *EventRepository) FindByIDWithTx(ctx context.Context, tx DBTX, id int64) (*model.Event, error) {
+	return r.findOne(ctx, tx, id, true)
 }
 
 func (r *EventRepository) FindAll(ctx context.Context, q model.EventListQuery) ([]model.Event, int64, error) {
@@ -104,12 +129,7 @@ func (r *EventRepository) FindAll(ctx context.Context, q model.EventListQuery) (
 		return nil, 0, fmt.Errorf("count events: %w", err)
 	}
 
-	dataQuery := `
-		SELECT 
-			e.id, e.organizer_id, e.category_id, e.title, e.description, 
-			e.location, e.start_at, e.end_at, e.status, e.created_at, e.updated_at,
-			COALESCE(c.name, '') AS category_name,
-			COALESCE(u.name, '') AS organizer_name
+	dataQuery := `SELECT ` + eventSelectColumns + `
 		FROM events e
 		LEFT JOIN categories c ON c.id = e.category_id
 		LEFT JOIN users u ON u.id = e.organizer_id
@@ -127,25 +147,14 @@ func (r *EventRepository) FindAll(ctx context.Context, q model.EventListQuery) (
 
 	var events []model.Event
 	for rows.Next() {
-		var event model.Event
-		if err := rows.Scan(
-			&event.ID,
-			&event.OrganizerID,
-			&event.CategoryID,
-			&event.Title,
-			&event.Description,
-			&event.Location,
-			&event.StartAt,
-			&event.EndAt,
-			&event.Status,
-			&event.CreatedAt,
-			&event.UpdatedAt,
-			&event.CategoryName,
-			&event.OrganizerName,
-		); err != nil {
+		event, err := scanEvent(rows)
+		if err != nil {
 			return nil, 0, fmt.Errorf("scan event row: %w", err)
 		}
 		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate event rows: %w", err)
 	}
 
 	return events, total, nil
