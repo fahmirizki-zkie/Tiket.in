@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// ValidateEventDates memvalidasi kelayakan jadwal waktu pelaksanaan event
-func ValidateEventDates(startAt, endAt time.Time) string {
+// ValidateEventDateRange memvalidasi urutan jadwal event tanpa memblokir event yang sedang berlangsung
+func ValidateEventDateRange(startAt, endAt time.Time) string {
 	if startAt.IsZero() {
 		return "waktu mulai event wajib diisi"
 	}
@@ -15,6 +15,14 @@ func ValidateEventDates(startAt, endAt time.Time) string {
 	}
 	if !endAt.After(startAt) {
 		return "waktu selesai harus setelah waktu mulai"
+	}
+	return ""
+}
+
+// ValidateEventDates memvalidasi kelayakan jadwal waktu pelaksanaan event baru
+func ValidateEventDates(startAt, endAt time.Time) string {
+	if msg := ValidateEventDateRange(startAt, endAt); msg != "" {
+		return msg
 	}
 	// Toleransi 5 menit untuk variasi clock drift jaringan
 	if startAt.Before(time.Now().Add(-5 * time.Minute)) {
@@ -94,4 +102,12 @@ func ValidateEventCancellation(currentStatus string) string {
 	default:
 		return ""
 	}
+}
+
+// ValidateEventUpdateStatus menolak pembatalan lewat endpoint Update agar metadata cancel selalu tercatat
+func ValidateEventUpdateStatus(newStatus string) string {
+	if strings.EqualFold(strings.TrimSpace(newStatus), "cancelled") {
+		return "gunakan endpoint pembatalan event untuk membatalkan event"
+	}
+	return ""
 }

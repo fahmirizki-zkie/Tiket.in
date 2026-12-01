@@ -62,6 +62,58 @@ func TestValidateEventDates(t *testing.T) {
 	}
 }
 
+func TestValidateEventDateRange(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name    string
+		startAt time.Time
+		endAt   time.Time
+		want    string
+	}{
+		{
+			name:    "ongoing event with start in past and end in future is allowed",
+			startAt: now.Add(-2 * time.Hour),
+			endAt:   now.Add(2 * time.Hour),
+			want:    "",
+		},
+		{
+			name:    "end before start is rejected",
+			startAt: now.Add(3 * time.Hour),
+			endAt:   now.Add(1 * time.Hour),
+			want:    "waktu selesai harus setelah waktu mulai",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ValidateEventDateRange(tt.startAt, tt.endAt); got != tt.want {
+				t.Errorf("ValidateEventDateRange() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateEventUpdateStatus(t *testing.T) {
+	tests := []struct {
+		name      string
+		newStatus string
+		want      string
+	}{
+		{name: "published allowed", newStatus: "published", want: ""},
+		{name: "finished allowed", newStatus: "finished", want: ""},
+		{name: "cancelled rejected via update", newStatus: "cancelled", want: "gunakan endpoint pembatalan event untuk membatalkan event"},
+		{name: "cancelled case insensitive", newStatus: " CANCELLED ", want: "gunakan endpoint pembatalan event untuk membatalkan event"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ValidateEventUpdateStatus(tt.newStatus); got != tt.want {
+				t.Errorf("ValidateEventUpdateStatus(%q) = %q, want %q", tt.newStatus, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestValidateTicketPriceAndQuota(t *testing.T) {
 	tests := []struct {
 		name  string

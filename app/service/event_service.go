@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
 	"math"
@@ -223,10 +224,17 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 		existing.EndAt = *req.EndAt
 	}
 	if req.Status != "" {
+		if msg := ValidateEventUpdateStatus(req.Status); msg != "" {
+			return helper.BadRequest(msg)
+		}
 		existing.Status = req.Status
 	}
 
-	if msg := ValidateEventDates(existing.StartAt, existing.EndAt); msg != "" {
+	if req.StartAt != nil {
+		if msg := ValidateEventDates(existing.StartAt, existing.EndAt); msg != "" {
+			return helper.BadRequest(msg)
+		}
+	} else if msg := ValidateEventDateRange(existing.StartAt, existing.EndAt); msg != "" {
 		return helper.BadRequest(msg)
 	}
 
@@ -517,11 +525,12 @@ func (s *EventService) Cancel(c *fiber.Ctx) error {
 	}
 
 	var req model.CancelEventRequest
-	if len(c.Body()) > 0 {
-		if err := c.BodyParser(&req); err == nil {
-			if fields := helper.ValidateStruct(req); fields != nil {
-				return helper.Validation(fields)
-			}
+	if len(bytes.TrimSpace(c.Body())) > 0 {
+		if err := c.BodyParser(&req); err != nil {
+			return helper.BadRequest("body JSON tidak valid")
+		}
+		if fields := helper.ValidateStruct(req); fields != nil {
+			return helper.Validation(fields)
 		}
 	}
 
