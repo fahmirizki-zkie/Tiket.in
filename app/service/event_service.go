@@ -1,6 +1,8 @@
 package service
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"math"
@@ -159,34 +161,73 @@ func (s *EventService) Create(c *fiber.Ctx) error {
 	return helper.Created(c, "event berhasil dibuat", event, fmt.Sprintf("/api/v1/events/%d", event.ID))
 }
 
-// Update memperbarui data event oleh panitia penyelenggara atau admin
-func (s *EventService) Update(c *fiber.Ctx) error {
+// loadAuthorizedEvent memvalidasi :id event, kepemilikan user/admin, dan status modifikasi event.
+func (s *EventService) loadAuthorizedEvent(ctx context.Context, c *fiber.Ctx, op string, checkModifiable bool) (*model.Event, error) {
 	id, ok := helper.ParamID(c)
 	if !ok {
-		return helper.BadRequest("id event tidak valid")
+		return nil, helper.BadRequest("id event tidak valid")
 	}
 
 	userID, _ := c.Locals("userID").(int64)
 	userRole, _ := c.Locals("userRole").(string)
 
+	event, err := s.eventRepo.FindByID(ctx, int64(id))
+	if err != nil {
+		s.logger.Error(op+": gagal query event", slog.String("error", err.Error()))
+		return nil, helper.Internal(err)
+	}
+	if event == nil {
+		return nil, helper.NotFound("event tidak ditemukan")
+	}
+
+	if msg := ValidateEventOwnership(event.OrganizerID, userID, userRole); msg != "" {
+		return nil, helper.Forbidden(msg)
+	}
+
+	if checkModifiable {
+		if msg := CanModifyEvent(event.Status); msg != "" {
+			return nil, helper.BadRequest(msg)
+		}
+	}
+
+	return event, nil
+}
+
+// loadAuthorizedTicket memvalidasi event berwenang beserta jenis tiket :ticket_id di dalamnya.
+func (s *EventService) loadAuthorizedTicket(ctx context.Context, c *fiber.Ctx, op string) (*model.Event, *model.TicketType, error) {
+	ticketID, ok := helper.ParamNamedID(c, "ticket_id")
+	if !ok {
+		if _, evOK := helper.ParamID(c); !evOK {
+			return nil, nil, helper.BadRequest("id event tidak valid")
+		}
+		return nil, nil, helper.BadRequest("id tiket tidak valid")
+	}
+
+	event, err := s.loadAuthorizedEvent(ctx, c, op, true)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	ticket, err := s.ticketTypeRepo.FindByID(ctx, int64(ticketID))
+	if err != nil {
+		s.logger.Error(op+": gagal query ticket", slog.String("error", err.Error()))
+		return nil, nil, helper.Internal(err)
+	}
+	if ticket == nil || ticket.EventID != event.ID {
+		return nil, nil, helper.NotFound("jenis tiket tidak ditemukan pada event ini")
+	}
+
+	return event, ticket, nil
+}
+
+// Update memperbarui data event oleh panitia penyelenggara atau admin
+func (s *EventService) Update(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	existing, err := s.eventRepo.FindByID(ctx, int64(id))
+	existing, err := s.loadAuthorizedEvent(ctx, c, "event update", true)
 	if err != nil {
-		s.logger.Error("event update: gagal query", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if existing == nil {
-		return helper.NotFound("event tidak ditemukan")
-	}
-
-	if msg := ValidateEventOwnership(existing.OrganizerID, userID, userRole); msg != "" {
-		return helper.Forbidden(msg)
-	}
-
-	if msg := CanModifyEvent(existing.Status); msg != "" {
-		return helper.BadRequest(msg)
+		return err
 	}
 
 	var req model.UpdateEventRequest
@@ -223,10 +264,17 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 		existing.EndAt = *req.EndAt
 	}
 	if req.Status != "" {
+		if msg := ValidateEventUpdateStatus(req.Status); msg != "" {
+			return helper.BadRequest(msg)
+		}
 		existing.Status = req.Status
 	}
 
-	if msg := ValidateEventDates(existing.StartAt, existing.EndAt); msg != "" {
+	if req.StartAt != nil {
+		if msg := ValidateEventDates(existing.StartAt, existing.EndAt); msg != "" {
+			return helper.BadRequest(msg)
+		}
+	} else if msg := ValidateEventDateRange(existing.StartAt, existing.EndAt); msg != "" {
 		return helper.BadRequest(msg)
 	}
 
@@ -240,32 +288,12 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 
 // CreateTicket menambahkan jenis tiket pada event oleh panitia penyelenggara
 func (s *EventService) CreateTicket(c *fiber.Ctx) error {
-	id, ok := helper.ParamID(c)
-	if !ok {
-		return helper.BadRequest("id event tidak valid")
-	}
-
-	userID, _ := c.Locals("userID").(int64)
-	userRole, _ := c.Locals("userRole").(string)
-
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	event, err := s.eventRepo.FindByID(ctx, int64(id))
+	event, err := s.loadAuthorizedEvent(ctx, c, "create ticket", true)
 	if err != nil {
-		s.logger.Error("create ticket: gagal query event", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if event == nil {
-		return helper.NotFound("event tidak ditemukan")
-	}
-
-	if msg := ValidateEventOwnership(event.OrganizerID, userID, userRole); msg != "" {
-		return helper.Forbidden(msg)
-	}
-
-	if msg := CanModifyEvent(event.Status); msg != "" {
-		return helper.BadRequest(msg)
+		return err
 	}
 
 	var req model.CreateTicketTypeRequest
@@ -343,46 +371,12 @@ func (s *EventService) ListTickets(c *fiber.Ctx) error {
 
 // UpdateTicket memperbarui jenis tiket pada event oleh panitia penyelenggara atau admin
 func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
-	eventID, ok := helper.ParamID(c)
-	if !ok {
-		return helper.BadRequest("id event tidak valid")
-	}
-
-	ticketID, ok := helper.ParamNamedID(c, "ticket_id")
-	if !ok {
-		return helper.BadRequest("id tiket tidak valid")
-	}
-
-	userID, _ := c.Locals("userID").(int64)
-	userRole, _ := c.Locals("userRole").(string)
-
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	event, err := s.eventRepo.FindByID(ctx, int64(eventID))
+	event, ticket, err := s.loadAuthorizedTicket(ctx, c, "update ticket")
 	if err != nil {
-		s.logger.Error("update ticket: gagal query event", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if event == nil {
-		return helper.NotFound("event tidak ditemukan")
-	}
-
-	if msg := ValidateEventOwnership(event.OrganizerID, userID, userRole); msg != "" {
-		return helper.Forbidden(msg)
-	}
-
-	if msg := CanModifyEvent(event.Status); msg != "" {
-		return helper.BadRequest(msg)
-	}
-
-	ticket, err := s.ticketTypeRepo.FindByID(ctx, int64(ticketID))
-	if err != nil {
-		s.logger.Error("update ticket: gagal query ticket", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if ticket == nil || ticket.EventID != event.ID {
-		return helper.NotFound("jenis tiket tidak ditemukan pada event ini")
+		return err
 	}
 
 	var req model.UpdateTicketTypeRequest
@@ -432,46 +426,12 @@ func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 
 // DeleteTicket menghapus jenis tiket pada event (hanya jika belum ada yang terjual)
 func (s *EventService) DeleteTicket(c *fiber.Ctx) error {
-	eventID, ok := helper.ParamID(c)
-	if !ok {
-		return helper.BadRequest("id event tidak valid")
-	}
-
-	ticketID, ok := helper.ParamNamedID(c, "ticket_id")
-	if !ok {
-		return helper.BadRequest("id tiket tidak valid")
-	}
-
-	userID, _ := c.Locals("userID").(int64)
-	userRole, _ := c.Locals("userRole").(string)
-
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	event, err := s.eventRepo.FindByID(ctx, int64(eventID))
+	_, ticket, err := s.loadAuthorizedTicket(ctx, c, "delete ticket")
 	if err != nil {
-		s.logger.Error("delete ticket: gagal query event", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if event == nil {
-		return helper.NotFound("event tidak ditemukan")
-	}
-
-	if msg := ValidateEventOwnership(event.OrganizerID, userID, userRole); msg != "" {
-		return helper.Forbidden(msg)
-	}
-
-	if msg := CanModifyEvent(event.Status); msg != "" {
-		return helper.BadRequest(msg)
-	}
-
-	ticket, err := s.ticketTypeRepo.FindByID(ctx, int64(ticketID))
-	if err != nil {
-		s.logger.Error("delete ticket: gagal query ticket", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if ticket == nil || ticket.EventID != event.ID {
-		return helper.NotFound("jenis tiket tidak ditemukan pada event ini")
+		return err
 	}
 
 	if msg := ValidateDeleteTicketType(ticket.Sold); msg != "" {
@@ -488,28 +448,12 @@ func (s *EventService) DeleteTicket(c *fiber.Ctx) error {
 
 // Cancel membatalkan event oleh panitia penyelenggara atau admin
 func (s *EventService) Cancel(c *fiber.Ctx) error {
-	id, ok := helper.ParamID(c)
-	if !ok {
-		return helper.BadRequest("id event tidak valid")
-	}
-
-	userID, _ := c.Locals("userID").(int64)
-	userRole, _ := c.Locals("userRole").(string)
-
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	existing, err := s.eventRepo.FindByID(ctx, int64(id))
+	existing, err := s.loadAuthorizedEvent(ctx, c, "event cancel", false)
 	if err != nil {
-		s.logger.Error("event cancel: gagal query", slog.String("error", err.Error()))
-		return helper.Internal(err)
-	}
-	if existing == nil {
-		return helper.NotFound("event tidak ditemukan")
-	}
-
-	if msg := ValidateEventOwnership(existing.OrganizerID, userID, userRole); msg != "" {
-		return helper.Forbidden(msg)
+		return err
 	}
 
 	if msg := ValidateEventCancellation(existing.Status); msg != "" {
@@ -517,15 +461,16 @@ func (s *EventService) Cancel(c *fiber.Ctx) error {
 	}
 
 	var req model.CancelEventRequest
-	if len(c.Body()) > 0 {
-		if err := c.BodyParser(&req); err == nil {
-			if fields := helper.ValidateStruct(req); fields != nil {
-				return helper.Validation(fields)
-			}
+	if len(bytes.TrimSpace(c.Body())) > 0 {
+		if err := c.BodyParser(&req); err != nil {
+			return helper.BadRequest("body JSON tidak valid")
+		}
+		if fields := helper.ValidateStruct(req); fields != nil {
+			return helper.Validation(fields)
 		}
 	}
 
-	if err := s.eventRepo.Cancel(ctx, int64(id), req.Reason); err != nil {
+	if err := s.eventRepo.Cancel(ctx, existing.ID, req.Reason); err != nil {
 		s.logger.Error("event cancel: gagal update status", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
