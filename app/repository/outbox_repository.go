@@ -11,6 +11,8 @@ import (
 	"tiket-in-backend/app/model"
 )
 
+const maxOutboxRetries = 10
+
 type OutboxRepository struct {
 	pool *pgxpool.Pool
 }
@@ -37,7 +39,7 @@ func (r *OutboxRepository) CreateWithTx(ctx context.Context, tx pgx.Tx, eventTyp
 	return nil
 }
 
-// FetchPending mengambil daftar outbox pending untuk diproses worker
+// FetchPending mengklaim daftar outbox secara atomik (SKIP LOCKED) dengan jeda retry 15 detik
 func (r *OutboxRepository) FetchPending(ctx context.Context, limit int) ([]model.Outbox, error) {
 	if r.pool == nil {
 		return nil, nil
@@ -47,13 +49,26 @@ func (r *OutboxRepository) FetchPending(ctx context.Context, limit int) ([]model
 	}
 
 	query := `
-		SELECT id, event_type, payload, status, retry_count, created_at, updated_at
-		FROM outboxes
-		WHERE status = 'pending' AND retry_count < 5
-		ORDER BY created_at ASC
-		LIMIT $1`
+		WITH next_items AS (
+			SELECT id
+			FROM outboxes
+			WHERE retry_count < $1
+			  AND (
+				(status = 'pending' AND (retry_count = 0 OR updated_at <= now() - interval '15 seconds'))
+				OR (status = 'processing' AND updated_at <= now() - interval '1 minute')
+			  )
+			ORDER BY created_at ASC
+			LIMIT $2
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE outboxes o
+		SET status = 'processing',
+		    updated_at = now()
+		FROM next_items
+		WHERE o.id = next_items.id
+		RETURNING o.id, o.event_type, o.payload, o.status, o.retry_count, o.created_at, o.updated_at`
 
-	rows, err := r.pool.Query(ctx, query, limit)
+	rows, err := r.pool.Query(ctx, query, maxOutboxRetries, limit)
 	if err != nil {
 		return nil, fmt.Errorf("fetch pending outbox: %w", err)
 	}
@@ -66,6 +81,9 @@ func (r *OutboxRepository) FetchPending(ctx context.Context, limit int) ([]model
 			return nil, fmt.Errorf("scan outbox: %w", err)
 		}
 		list = append(list, o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate outbox: %w", err)
 	}
 	return list, nil
 }
@@ -83,7 +101,7 @@ func (r *OutboxRepository) MarkCompleted(ctx context.Context, id int64) error {
 	return err
 }
 
-// IncrementRetry menambah jumlah percobaan gagal
+// IncrementRetry menambah jumlah percobaan gagal hingga batas maxOutboxRetries
 func (r *OutboxRepository) IncrementRetry(ctx context.Context, id int64) error {
 	if r.pool == nil {
 		return nil
@@ -91,9 +109,9 @@ func (r *OutboxRepository) IncrementRetry(ctx context.Context, id int64) error {
 	query := `
 		UPDATE outboxes
 		SET retry_count = retry_count + 1,
-		    status = CASE WHEN retry_count + 1 >= 5 THEN 'failed' ELSE 'pending' END,
+		    status = CASE WHEN retry_count + 1 >= $1 THEN 'failed' ELSE 'pending' END,
 		    updated_at = now()
-		WHERE id = $1`
-	_, err := r.pool.Exec(ctx, query, id)
+		WHERE id = $2`
+	_, err := r.pool.Exec(ctx, query, maxOutboxRetries, id)
 	return err
 }

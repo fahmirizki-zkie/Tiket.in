@@ -9,6 +9,11 @@ import (
 	"tiket-in-backend/app/repository"
 )
 
+const (
+	outboxRedisListKey = "events:outbox"
+	maxOutboxListLen   = 1000
+)
+
 type OutboxRelay struct {
 	outboxRepo *repository.OutboxRepository
 	rdb        *redis.Client
@@ -54,18 +59,26 @@ func (w *OutboxRelay) processPending(ctx context.Context) {
 	}
 
 	for _, item := range items {
-		// Publikasi event ke channel Redis pub/sub dan list antrean
-		err := w.rdb.Publish(ctx, item.EventType, string(item.Payload)).Err()
-		if err == nil {
-			_ = w.rdb.LPush(ctx, "events:outbox", string(item.Payload)).Err()
-			if markErr := w.outboxRepo.MarkCompleted(ctx, item.ID); markErr != nil {
-				w.logger.Warn("outbox relay: gagal update status outbox", slog.Int64("id", item.ID), slog.String("error", markErr.Error()))
-			} else {
-				w.logger.Info("outbox event diteruskan ke Redis", slog.String("event_type", item.EventType), slog.Int64("id", item.ID))
-			}
-		} else {
+		payload := string(item.Payload)
+
+		// Publikasi ke channel Pub/Sub + simpan maksimal 1000 event terbaru dalam satu pipeline
+		pipe := w.rdb.Pipeline()
+		pipe.Publish(ctx, item.EventType, payload)
+		pipe.LPush(ctx, outboxRedisListKey, payload)
+		pipe.LTrim(ctx, outboxRedisListKey, 0, maxOutboxListLen-1)
+
+		if _, err := pipe.Exec(ctx); err != nil {
 			w.logger.Warn("outbox relay: gagal publish event ke Redis", slog.Int64("id", item.ID), slog.String("error", err.Error()))
-			_ = w.outboxRepo.IncrementRetry(ctx, item.ID)
+			if retryErr := w.outboxRepo.IncrementRetry(ctx, item.ID); retryErr != nil {
+				w.logger.Warn("outbox relay: gagal increment retry outbox", slog.Int64("id", item.ID), slog.String("error", retryErr.Error()))
+			}
+			continue
+		}
+
+		if markErr := w.outboxRepo.MarkCompleted(ctx, item.ID); markErr != nil {
+			w.logger.Warn("outbox relay: gagal update status outbox", slog.Int64("id", item.ID), slog.String("error", markErr.Error()))
+		} else {
+			w.logger.Info("outbox event diteruskan ke Redis", slog.String("event_type", item.EventType), slog.Int64("id", item.ID))
 		}
 	}
 }
