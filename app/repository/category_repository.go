@@ -2,14 +2,14 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tiket-in-backend/app/model"
 )
-
-var pgxNoRows = pgx.ErrNoRows
 
 type CategoryRepository struct {
 	pool *pgxpool.Pool
@@ -76,6 +76,9 @@ func (r *CategoryRepository) FindByID(ctx context.Context, id int) (*model.Categ
 	var c model.Category
 	err := r.pool.QueryRow(ctx, query, id).Scan(&c.ID, &c.Name, &c.CreatedAt)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &c, nil
@@ -99,10 +102,14 @@ func (r *CategoryRepository) Delete(ctx context.Context, id int) error {
 	query := `DELETE FROM categories WHERE id = $1`
 	ct, err := r.pool.Exec(ctx, query, id)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrCategoryInUse
+		}
 		return err
 	}
 	if ct.RowsAffected() == 0 {
-		return pgxNoRows
+		return ErrCategoryNotFound
 	}
 	return nil
 }

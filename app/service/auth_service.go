@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jackc/pgx/v5"
 
 	"tiket-in-backend/app/model"
 	"tiket-in-backend/app/repository"
@@ -59,7 +58,7 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 	defer cancel()
 
 	existing, err := s.userRepo.FindByEmail(ctx, req.Email)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		s.logger.Error("register: gagal cek email", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
@@ -117,11 +116,11 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 
 	user, err := s.userRepo.FindByEmail(ctx, req.Email)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.Unauthorized("email atau password salah")
-		}
 		s.logger.Error("login: gagal cari user", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if user == nil {
+		return helper.Unauthorized("email atau password salah")
 	}
 
 	if !helper.VerifyPassword(user.PasswordHash, req.Password) {
@@ -151,11 +150,11 @@ func (s *AuthService) GetMe(c *fiber.Ctx) error {
 
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.NotFound("user tidak ditemukan")
-		}
 		s.logger.Error("getme: gagal cari user", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if user == nil {
+		return helper.NotFound("user tidak ditemukan")
 	}
 
 	return helper.Success(c, fiber.StatusOK, "data user berhasil diambil", user)
@@ -200,14 +199,14 @@ func (s *AuthService) UpdateProfile(c *fiber.Ctx) error {
 
 	user, err := s.userRepo.UpdateProfile(ctx, userID, req.Name, req.Email)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.NotFound("user tidak ditemukan")
-		}
 		if strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "unique") {
 			return helper.Conflict("email sudah digunakan user lain")
 		}
 		s.logger.Error("update profil: gagal simpan", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if user == nil {
+		return helper.NotFound("user tidak ditemukan")
 	}
 
 	return helper.Success(c, fiber.StatusOK, "profil berhasil diperbarui", user)
@@ -237,11 +236,11 @@ func (s *AuthService) ChangePassword(c *fiber.Ctx) error {
 
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.NotFound("user tidak ditemukan")
-		}
 		s.logger.Error("ganti password: gagal cari user", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if user == nil {
+		return helper.NotFound("user tidak ditemukan")
 	}
 
 	if !helper.VerifyPassword(user.PasswordHash, req.OldPassword) {
@@ -255,7 +254,7 @@ func (s *AuthService) ChangePassword(c *fiber.Ctx) error {
 	}
 
 	if err := s.userRepo.UpdatePassword(ctx, userID, hash); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, repository.ErrUserNotFound) {
 			return helper.NotFound("user tidak ditemukan")
 		}
 		s.logger.Error("ganti password: gagal simpan", slog.String("error", err.Error()))

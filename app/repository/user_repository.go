@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tiket-in-backend/app/model"
@@ -37,6 +39,9 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*model.
 		&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &u, nil
@@ -52,6 +57,9 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &u, nil
@@ -116,6 +124,9 @@ func (r *UserRepository) UpdateRole(ctx context.Context, id int64, role string) 
 		&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &u, nil
@@ -140,6 +151,9 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id int64, name, emai
 		&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &u, nil
@@ -155,7 +169,7 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, id int64, passwordH
 		return err
 	}
 	if ct.RowsAffected() == 0 {
-		return pgxNoRows
+		return ErrUserNotFound
 	}
 	return nil
 }
