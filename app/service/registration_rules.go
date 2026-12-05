@@ -12,6 +12,7 @@ var (
 	ErrEventEnded            = errors.New("event sudah berakhir")
 	ErrAlreadyCheckedIn      = errors.New("tiket sudah digunakan")
 	ErrRegistrationCancelled = errors.New("tiket sudah dibatalkan")
+	ErrEventNotActive		 = errors.New("event dibatalkan atau belum dipublikasikan, check-in tidak dapat dilakukan")
 )
 
 // ValidateQuota memastikan masih ada sisa kuota pada jenis tiket.
@@ -54,6 +55,15 @@ func ValidateCheckIn(status string) error {
 		return ErrAlreadyCheckedIn
 	case "cancelled":
 		return ErrRegistrationCancelled
+	}
+	return nil
+}
+
+// ValidateEventCheckInAllowed menolak check-in pada event yang dibatalkan atau masih draft.
+func ValidateEventCheckInAllowed(status string) error {
+	switch status {
+	case "cancelled", "draft":
+		return ErrEventNotActive
 	}
 	return nil
 }
