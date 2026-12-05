@@ -80,3 +80,22 @@ func TestValidateCheckIn(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateEventCheckInAllowed(t *testing.T) {
+	tests := []struct {
+		status  string
+		wantErr error
+	}{
+		{"published", nil},
+		{"finished", nil},
+		{"cancelled", ErrEventNotActive},
+		{"draft", ErrEventNotActive},
+	}
+	for _, tt := range tests {
+		t.Run(tt.status, func(t *testing.T) {
+			if err := ValidateEventCheckInAllowed(tt.status); err != tt.wantErr {
+				t.Errorf("got %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
