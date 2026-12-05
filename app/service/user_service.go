@@ -1,12 +1,10 @@
 package service
 
 import (
-	"errors"
 	"log/slog"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jackc/pgx/v5"
 
 	"tiket-in-backend/app/model"
 	"tiket-in-backend/app/repository"
@@ -95,11 +93,11 @@ func (s *UserService) UpdateRole(c *fiber.Ctx) error {
 
 	user, err := s.userRepo.UpdateRole(ctx, int64(targetID), req.Role)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.NotFound("user tidak ditemukan")
-		}
 		s.logger.Error("user update role: gagal update", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if user == nil {
+		return helper.NotFound("user tidak ditemukan")
 	}
 
 	s.logger.Info("role user diubah",
