@@ -339,6 +339,23 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 }
 
 // CreateTicket menambahkan jenis tiket pada event oleh panitia penyelenggara
+// @Summary      Tambah jenis tiket event
+// @Description  Menambahkan varian jenis tiket (Early Bird, VIP, dll.) ke suatu event
+// @Tags         Ticket Types
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id    path      int                            true  "ID Event"
+// @Param        body  body      model.CreateTicketTypeRequest  true  "Data jenis tiket baru"
+// @Success      201   {object}  model.WebResponse{data=model.TicketType}
+// @Failure      400   {object}  model.ErrorResponse
+// @Failure      401   {object}  model.ErrorResponse
+// @Failure      403   {object}  model.ErrorResponse
+// @Failure      404   {object}  model.ErrorResponse
+// @Failure      409   {object}  model.ErrorResponse
+// @Failure      422   {object}  model.ErrorResponse
+// @Failure      500   {object}  model.ErrorResponse
+// @Router       /events/{id}/tickets [post]
 func (s *EventService) CreateTicket(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -390,6 +407,16 @@ func (s *EventService) CreateTicket(c *fiber.Ctx) error {
 }
 
 // ListTickets mengambil daftar jenis tiket yang tersedia di suatu event
+// @Summary      Daftar jenis tiket event
+// @Description  Mengambil seluruh jenis tiket beserta kuota, terjual, dan sisa kursi (available_seats)
+// @Tags         Ticket Types
+// @Produce      json
+// @Param        id   path      int  true  "ID Event"
+// @Success      200  {object}  model.WebResponse{data=[]model.TicketType}
+// @Failure      400  {object}  model.ErrorResponse
+// @Failure      404  {object}  model.ErrorResponse
+// @Failure      500  {object}  model.ErrorResponse
+// @Router       /events/{id}/tickets [get]
 func (s *EventService) ListTickets(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -422,6 +449,24 @@ func (s *EventService) ListTickets(c *fiber.Ctx) error {
 }
 
 // UpdateTicket memperbarui jenis tiket pada event oleh panitia penyelenggara atau admin
+// @Summary      Update jenis tiket event
+// @Description  Memperbarui nama, harga, atau kuota jenis tiket (kuota baru tidak boleh kurang dari sold)
+// @Tags         Ticket Types
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id         path      int                            true  "ID Event"
+// @Param        ticket_id  path      int                            true  "ID Jenis Tiket"
+// @Param        body       body      model.UpdateTicketTypeRequest  true  "Data pembaruan tiket"
+// @Success      200        {object}  model.WebResponse{data=model.TicketType}
+// @Failure      400        {object}  model.ErrorResponse
+// @Failure      401        {object}  model.ErrorResponse
+// @Failure      403        {object}  model.ErrorResponse
+// @Failure      404        {object}  model.ErrorResponse
+// @Failure      409        {object}  model.ErrorResponse
+// @Failure      422        {object}  model.ErrorResponse
+// @Failure      500        {object}  model.ErrorResponse
+// @Router       /events/{id}/tickets/{ticket_id} [put]
 func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -477,6 +522,20 @@ func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 }
 
 // DeleteTicket menghapus jenis tiket pada event (hanya jika belum ada yang terjual)
+// @Summary      Hapus jenis tiket event
+// @Description  Menghapus jenis tiket dari suatu event selama jumlah terjual (sold) masih 0
+// @Tags         Ticket Types
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id         path  int  true  "ID Event"
+// @Param        ticket_id  path  int  true  "ID Jenis Tiket"
+// @Success      204        "No Content"
+// @Failure      400        {object}  model.ErrorResponse
+// @Failure      401        {object}  model.ErrorResponse
+// @Failure      403        {object}  model.ErrorResponse
+// @Failure      404        {object}  model.ErrorResponse
+// @Failure      500        {object}  model.ErrorResponse
+// @Router       /events/{id}/tickets/{ticket_id} [delete]
 func (s *EventService) DeleteTicket(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()

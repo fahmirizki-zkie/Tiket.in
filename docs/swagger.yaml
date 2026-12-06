@@ -1,0 +1,698 @@
+basePath: /api/v1
+definitions:
+  model.CancelEventRequest:
+    properties:
+      reason:
+        maxLength: 500
+        type: string
+    type: object
+  model.CreateEventRequest:
+    properties:
+      category_id:
+        type: integer
+      description:
+        maxLength: 5000
+        type: string
+      end_at:
+        type: string
+      location:
+        maxLength: 255
+        minLength: 3
+        type: string
+      start_at:
+        type: string
+      title:
+        maxLength: 255
+        minLength: 3
+        type: string
+    required:
+    - category_id
+    - end_at
+    - location
+    - start_at
+    - title
+    type: object
+  model.CreateTicketTypeRequest:
+    properties:
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      price:
+        minimum: 0
+        type: number
+      quota:
+        type: integer
+    required:
+    - name
+    - quota
+    type: object
+  model.ErrorResponse:
+    properties:
+      code:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+      success:
+        type: boolean
+    type: object
+  model.Event:
+    properties:
+      cancellation_reason:
+        type: string
+      cancelled_at:
+        type: string
+      category_id:
+        type: integer
+      category_name:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      end_at:
+        type: string
+      id:
+        type: integer
+      location:
+        type: string
+      organizer_id:
+        type: integer
+      organizer_name:
+        type: string
+      start_at:
+        type: string
+      status:
+        description: draft, published, finished, cancelled
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  model.EventDetailResponse:
+    properties:
+      cancellation_reason:
+        type: string
+      cancelled_at:
+        type: string
+      category_id:
+        type: integer
+      category_name:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      end_at:
+        type: string
+      id:
+        type: integer
+      location:
+        type: string
+      organizer_id:
+        type: integer
+      organizer_name:
+        type: string
+      start_at:
+        type: string
+      status:
+        description: draft, published, finished, cancelled
+        type: string
+      ticket_types:
+        items:
+          $ref: '#/definitions/model.TicketType'
+        type: array
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  model.Meta:
+    properties:
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  model.TicketType:
+    properties:
+      available_seats:
+        type: integer
+      created_at:
+        type: string
+      event_id:
+        type: integer
+      id:
+        type: integer
+      name:
+        type: string
+      price:
+        type: number
+      quota:
+        type: integer
+      sold:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  model.UpdateEventRequest:
+    properties:
+      category_id:
+        type: integer
+      description:
+        maxLength: 5000
+        type: string
+      end_at:
+        type: string
+      location:
+        maxLength: 255
+        minLength: 3
+        type: string
+      start_at:
+        type: string
+      status:
+        enum:
+        - draft
+        - published
+        - finished
+        - cancelled
+        type: string
+      title:
+        maxLength: 255
+        minLength: 3
+        type: string
+    type: object
+  model.UpdateTicketTypeRequest:
+    properties:
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      price:
+        minimum: 0
+        type: number
+      quota:
+        type: integer
+    type: object
+  model.WebResponse:
+    properties:
+      data: {}
+      errors: {}
+      message:
+        type: string
+      meta: {}
+      success:
+        type: boolean
+    type: object
+info:
+  contact: {}
+  description: REST API Manajemen Event dan E-Ticketing Kampus (Clean Architecture
+    GoFiber + PostgreSQL + Redis).
+  title: Tiket.in Backend API
+  version: "1.0"
+paths:
+  /events:
+    get:
+      description: Mengambil daftar event publik dengan pencarian, filter kategori/status,
+        dan pagination
+      parameters:
+      - default: 1
+        description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Jumlah data per halaman
+        in: query
+        name: limit
+        type: integer
+      - description: Kata kunci judul atau deskripsi
+        in: query
+        name: search
+        type: string
+      - description: Filter ID kategori
+        in: query
+        name: category_id
+        type: integer
+      - description: Filter status event
+        enum:
+        - draft
+        - published
+        - finished
+        - cancelled
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Event'
+                  type: array
+                meta:
+                  $ref: '#/definitions/model.Meta'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar katalog event
+      tags:
+      - Events
+    post:
+      consumes:
+      - application/json
+      description: Membuat acara baru oleh panitia atau admin
+      parameters:
+      - description: Data event baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateEventRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat event baru
+      tags:
+      - Events
+  /events/{id}:
+    get:
+      description: Mengambil informasi lengkap satu event beserta daftar jenis tiket
+        dan sisa kuota
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.EventDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Detail event
+      tags:
+      - Events
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui informasi event oleh panitia pemilik atau admin (status
+        cancelled wajib lewat /cancel)
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data pembaruan event
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateEventRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update data event
+      tags:
+      - Events
+  /events/{id}/cancel:
+    put:
+      consumes:
+      - application/json
+      description: Membatalkan event oleh panitia penyelenggara atau admin dengan
+        alasan opsional
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Alasan pembatalan opsional
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/model.CancelEventRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Event'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Batalkan event
+      tags:
+      - Events
+  /events/{id}/tickets:
+    get:
+      description: Mengambil seluruh jenis tiket beserta kuota, terjual, dan sisa
+        kursi (available_seats)
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.TicketType'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar jenis tiket event
+      tags:
+      - Ticket Types
+    post:
+      consumes:
+      - application/json
+      description: Menambahkan varian jenis tiket (Early Bird, VIP, dll.) ke suatu
+        event
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data jenis tiket baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateTicketTypeRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TicketType'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambah jenis tiket event
+      tags:
+      - Ticket Types
+  /events/{id}/tickets/{ticket_id}:
+    delete:
+      description: Menghapus jenis tiket dari suatu event selama jumlah terjual (sold)
+        masih 0
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: ID Jenis Tiket
+        in: path
+        name: ticket_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus jenis tiket event
+      tags:
+      - Ticket Types
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui nama, harga, atau kuota jenis tiket (kuota baru tidak
+        boleh kurang dari sold)
+      parameters:
+      - description: ID Event
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: ID Jenis Tiket
+        in: path
+        name: ticket_id
+        required: true
+        type: integer
+      - description: Data pembaruan tiket
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateTicketTypeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TicketType'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update jenis tiket event
+      tags:
+      - Ticket Types
+securityDefinitions:
+  BearerAuth:
+    description: 'Masukkan token JWT dengan format: Bearer <token>'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
