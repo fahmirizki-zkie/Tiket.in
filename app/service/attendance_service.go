@@ -69,7 +69,7 @@ func (s *AttendanceService) CheckIn(c *fiber.Ctx) error {
 		}
 
 		// 2. Pastikan panitia berhak atas event ini
-		event, err := s.eventRepo.FindByID(ctx, reg.EventID)
+		event, err := s.eventRepo.FindByIDWithTx(ctx, tx, reg.EventID)
 		if err != nil {
 			return err
 		}
@@ -78,6 +78,9 @@ func (s *AttendanceService) CheckIn(c *fiber.Ctx) error {
 		}
 		if msg := ValidateEventOwnership(event.OrganizerID, userID, userRole); msg != "" {
 			return helper.Forbidden(msg)
+		}
+		if err := ValidateEventCheckInAllowed(event.Status); err != nil {
+			return err
 		}
 
 		// 3. Tiket belum dipakai dan tidak dibatalkan
@@ -119,7 +122,7 @@ func (s *AttendanceService) mapError(op string, err error) error {
 	case errors.Is(err, ErrAlreadyCheckedIn),
 		errors.Is(err, repository.ErrDuplicateAttendance):
 		return helper.Conflict(ErrAlreadyCheckedIn.Error())
-	case errors.Is(err, ErrRegistrationCancelled):
+	case errors.Is(err, ErrRegistrationCancelled), errors.Is(err, ErrEventNotActive):
 		return helper.BadRequest(err.Error())
 	}
 
