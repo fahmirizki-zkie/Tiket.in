@@ -45,7 +45,7 @@ func (r *RegistrationRepository) Create(ctx context.Context, tx DBTX, reg *model
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			switch pgErr.ConstraintName {
-			case "uq_registrations_user_event":
+			case "uq_registrations_user_event", "uq_registrations_active_user_event":
 				return ErrDuplicateRegistration
 			case "registrations_ticket_code_key":
 				return ErrDuplicateTicketCode
@@ -62,6 +62,7 @@ func (r *RegistrationRepository) ExistsByUserAndEvent(ctx context.Context, tx DB
 		SELECT EXISTS (
 			SELECT 1 FROM registrations
 			WHERE user_id = $1 AND event_id = $2
+				AND status <> 'cancelled'
 		)`
 
 	var exists bool
