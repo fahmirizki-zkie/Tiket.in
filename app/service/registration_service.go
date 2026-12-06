@@ -248,7 +248,7 @@ func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 		}
 
 		// 3. Event belum dimulai
-		event, err := s.eventRepo.FindByID(ctx, reg.EventID)
+		event, err := s.eventRepo.FindByIDWithTx(ctx, tx, reg.EventID)
 		if err != nil {
 			return err
 		}
