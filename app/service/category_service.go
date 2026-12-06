@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jackc/pgx/v5"
 
 	"tiket-in-backend/app/model"
 	"tiket-in-backend/app/repository"
@@ -122,11 +121,11 @@ func (s *CategoryService) Update(c *fiber.Ctx) error {
 
 	cat, err := s.catRepo.Update(ctx, id, req.Name)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return helper.NotFound("kategori tidak ditemukan")
-		}
 		s.logger.Error("category update: gagal update", slog.String("error", err.Error()))
 		return helper.Internal(err)
+	}
+	if cat == nil {
+		return helper.NotFound("kategori tidak ditemukan")
 	}
 
 	return helper.Success(c, fiber.StatusOK, "kategori berhasil diperbarui", cat)
@@ -142,12 +141,14 @@ func (s *CategoryService) Delete(c *fiber.Ctx) error {
 	defer cancel()
 
 	if err := s.catRepo.Delete(ctx, id); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, repository.ErrCategoryNotFound) {
 			return helper.NotFound("kategori tidak ditemukan")
+		}
+		if errors.Is(err, repository.ErrCategoryInUse) {
+			return helper.Conflict("kategori masih digunakan oleh event")
 		}
 		s.logger.Error("category delete: gagal hapus", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
-
 	return helper.NoContent(c)
 }
