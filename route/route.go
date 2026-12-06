@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/swagger"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -40,6 +41,10 @@ func Register(app *fiber.App, pool *pgxpool.Pool, deps Dependencies) {
 	registrationSvc := service.NewRegistrationService(registrationRepo, ticketTypeRepo, eventRepo, txManager, logger)
 	registrationSvc.SetOutboxRepository(outboxRepo)
 	attendanceSvc := service.NewAttendanceService(attendanceRepo, registrationRepo, eventRepo, txManager, logger)
+
+	if deps.EnableSwagger {
+		app.Get("/swagger/*", swagger.HandlerDefault)
+	}
 
 	api := app.Group("/api/v1")
 

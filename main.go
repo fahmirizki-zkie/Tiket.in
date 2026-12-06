@@ -14,10 +14,19 @@ import (
 	"tiket-in-backend/app/service"
 	"tiket-in-backend/config"
 	"tiket-in-backend/database"
+	_ "tiket-in-backend/docs"
 	"tiket-in-backend/route"
 	"tiket-in-backend/worker"
 )
 
+// @title                       Tiket.in Backend API
+// @version                     1.0
+// @description                 REST API Manajemen Event dan E-Ticketing Kampus (Clean Architecture GoFiber + PostgreSQL + Redis).
+// @BasePath                    /api/v1
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+// @description                 Masukkan token JWT dengan format: Bearer <token>
 func main() {
 	// 1. Memuat file .env dan logger terstruktur
 	config.LoadEnv()
