@@ -93,6 +93,9 @@ func (r *CategoryRepository) Update(ctx context.Context, id int, name string) (*
 	var c model.Category
 	err := r.pool.QueryRow(ctx, query, name, id).Scan(&c.ID, &c.Name, &c.CreatedAt)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &c, nil
