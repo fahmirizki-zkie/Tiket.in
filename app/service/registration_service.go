@@ -77,7 +77,7 @@ func (s *RegistrationService) Create(c *fiber.Ctx) error {
 		}
 
 		// 2. Cek event
-		event, err := s.eventRepo.FindByID(ctx, tt.EventID)
+		event, err := s.eventRepo.FindByIDWithTx(ctx, tx, tt.EventID)
 		if err != nil {
 			return err
 		}
