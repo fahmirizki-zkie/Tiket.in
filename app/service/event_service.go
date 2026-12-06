@@ -38,6 +38,18 @@ func NewEventService(
 }
 
 // List mengambil katalog publik event dengan pencarian, kategori, status, dan pagination
+// @Summary      Daftar katalog event
+// @Description  Mengambil daftar event publik dengan pencarian, filter kategori/status, dan pagination
+// @Tags         Events
+// @Produce      json
+// @Param        page         query     int     false  "Nomor halaman"       default(1)
+// @Param        limit        query     int     false  "Jumlah data per halaman" default(10)
+// @Param        search       query     string  false  "Kata kunci judul atau deskripsi"
+// @Param        category_id  query     int     false  "Filter ID kategori"
+// @Param        status       query     string  false  "Filter status event"  Enums(draft, published, finished, cancelled)
+// @Success      200          {object}  model.WebResponse{data=[]model.Event,meta=model.Meta}
+// @Failure      500          {object}  model.ErrorResponse
+// @Router       /events [get]
 func (s *EventService) List(c *fiber.Ctx) error {
 	q := model.EventListQuery{
 		Page:       c.QueryInt("page", 1),
@@ -76,6 +88,16 @@ func (s *EventService) List(c *fiber.Ctx) error {
 }
 
 // Get mengambil detail satu event beserta daftar tiket dan informasi penyelenggara
+// @Summary      Detail event
+// @Description  Mengambil informasi lengkap satu event beserta daftar jenis tiket dan sisa kuota
+// @Tags         Events
+// @Produce      json
+// @Param        id   path      int  true  "ID Event"
+// @Success      200  {object}  model.WebResponse{data=model.EventDetailResponse}
+// @Failure      400  {object}  model.ErrorResponse
+// @Failure      404  {object}  model.ErrorResponse
+// @Failure      500  {object}  model.ErrorResponse
+// @Router       /events/{id} [get]
 func (s *EventService) Get(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -109,6 +131,20 @@ func (s *EventService) Get(c *fiber.Ctx) error {
 }
 
 // Create membuat event baru oleh panitia atau admin
+// @Summary      Buat event baru
+// @Description  Membuat acara baru oleh panitia atau admin
+// @Tags         Events
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body  body      model.CreateEventRequest  true  "Data event baru"
+// @Success      201   {object}  model.WebResponse{data=model.Event}
+// @Failure      400   {object}  model.ErrorResponse
+// @Failure      401   {object}  model.ErrorResponse
+// @Failure      403   {object}  model.ErrorResponse
+// @Failure      422   {object}  model.ErrorResponse
+// @Failure      500   {object}  model.ErrorResponse
+// @Router       /events [post]
 func (s *EventService) Create(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok || userID <= 0 {
@@ -221,6 +257,22 @@ func (s *EventService) loadAuthorizedTicket(ctx context.Context, c *fiber.Ctx, o
 }
 
 // Update memperbarui data event oleh panitia penyelenggara atau admin
+// @Summary      Update data event
+// @Description  Memperbarui informasi event oleh panitia pemilik atau admin (status cancelled wajib lewat /cancel)
+// @Tags         Events
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id    path      int                       true  "ID Event"
+// @Param        body  body      model.UpdateEventRequest  true  "Data pembaruan event"
+// @Success      200   {object}  model.WebResponse{data=model.Event}
+// @Failure      400   {object}  model.ErrorResponse
+// @Failure      401   {object}  model.ErrorResponse
+// @Failure      403   {object}  model.ErrorResponse
+// @Failure      404   {object}  model.ErrorResponse
+// @Failure      422   {object}  model.ErrorResponse
+// @Failure      500   {object}  model.ErrorResponse
+// @Router       /events/{id} [put]
 func (s *EventService) Update(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -447,6 +499,22 @@ func (s *EventService) DeleteTicket(c *fiber.Ctx) error {
 }
 
 // Cancel membatalkan event oleh panitia penyelenggara atau admin
+// @Summary      Batalkan event
+// @Description  Membatalkan event oleh panitia penyelenggara atau admin dengan alasan opsional
+// @Tags         Events
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id    path      int                       true   "ID Event"
+// @Param        body  body      model.CancelEventRequest  false  "Alasan pembatalan opsional"
+// @Success      200   {object}  model.WebResponse{data=model.Event}
+// @Failure      400   {object}  model.ErrorResponse
+// @Failure      401   {object}  model.ErrorResponse
+// @Failure      403   {object}  model.ErrorResponse
+// @Failure      404   {object}  model.ErrorResponse
+// @Failure      422   {object}  model.ErrorResponse
+// @Failure      500   {object}  model.ErrorResponse
+// @Router       /events/{id}/cancel [put]
 func (s *EventService) Cancel(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
