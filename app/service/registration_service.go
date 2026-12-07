@@ -47,6 +47,20 @@ func (s *RegistrationService) SetOutboxRepository(outboxRepo *repository.OutboxR
 // Create mendaftarkan peserta ke event dan menghasilkan kode tiket unik.
 // Semua langkah berjalan di satu transaksi dengan row lock pada jenis tiket,
 // sehingga kuota aman dari race condition.
+// @Summary      Daftar tiket event
+// @Description  Mendaftarkan peserta yang login ke event dan menerbitkan kode tiket unik. Proses berjalan dalam satu transaksi dengan row lock pada jenis tiket sehingga kuota aman dari race condition.
+// @Tags         registrations
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body      model.CreateRegistrationRequest  true  "Data pendaftaran"
+// @Success      201      {object}  model.WebResponse{data=model.Registration}
+// @Failure      400      {object}  model.WebResponse  "Body tidak valid atau event tidak dibuka"
+// @Failure      401      {object}  model.WebResponse  "Token tidak valid"
+// @Failure      404      {object}  model.WebResponse  "Jenis tiket atau event tidak ditemukan"
+// @Failure      409      {object}  model.WebResponse  "Kuota habis atau sudah terdaftar"
+// @Failure      422      {object}  model.WebResponse  "Validasi gagal"
+// @Router       /registrations [post]
 func (s *RegistrationService) Create(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok || userID <= 0 {
@@ -157,6 +171,17 @@ func (s *RegistrationService) Create(c *fiber.Ctx) error {
 }
 
 // GetMine mengambil daftar tiket milik peserta yang sedang login.
+// @Summary      Daftar tiket saya
+// @Description  Mengambil tiket milik peserta yang sedang login beserta judul event dan jenis tiketnya.
+// @Tags         registrations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        status  query     string  false  "Filter status: registered, cancelled, checked_in"
+// @Param        page    query     int     false  "Nomor halaman"       default(1)
+// @Param        limit   query     int     false  "Jumlah per halaman"  default(10)
+// @Success      200     {object}  model.WebResponse{data=[]model.Registration}
+// @Failure      401     {object}  model.WebResponse  "Token tidak valid"
+// @Router       /registrations/me [get]
 func (s *RegistrationService) GetMine(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok || userID <= 0 {
@@ -213,6 +238,19 @@ func (s *RegistrationService) mapError(op string, err error) error {
 
 // Cancel membatalkan tiket milik peserta dan mengembalikan kuota.
 // Registrasi dikunci lebih dulu, lalu counter sold dikurangi dalam transaksi yang sama.
+// @Summary      Batalkan tiket
+// @Description  Membatalkan tiket milik peserta yang login dan mengembalikan kuota. Hanya untuk tiket berstatus registered pada event yang belum dimulai.
+// @Tags         registrations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      int  true  "ID pendaftaran"
+// @Success      200  {object}  model.WebResponse{data=model.Registration}
+// @Failure      400  {object}  model.WebResponse  "ID tidak valid atau event sudah dimulai"
+// @Failure      401  {object}  model.WebResponse  "Token tidak valid"
+// @Failure      403  {object}  model.WebResponse  "Tiket bukan milik Anda"
+// @Failure      404  {object}  model.WebResponse  "Pendaftaran tidak ditemukan"
+// @Failure      409  {object}  model.WebResponse  "Tiket sudah dibatalkan atau sudah dipakai"
+// @Router       /registrations/{id}/cancel [put]
 func (s *RegistrationService) Cancel(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok || userID <= 0 {
