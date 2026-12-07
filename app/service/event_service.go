@@ -425,6 +425,9 @@ func (s *EventService) CreateTicket(c *fiber.Ctx) error {
 	}
 
 	if err := s.ticketTypeRepo.Create(ctx, &ticket); err != nil {
+		if errors.Is(err, repository.ErrTicketNameDuplicate) {
+			return helper.Conflict(repository.ErrTicketNameDuplicate.Error())
+		}
 		s.logger.Error("create ticket: gagal simpan", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
@@ -546,6 +549,9 @@ func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 	}
 
 	if err := s.ticketTypeRepo.Update(ctx, ticket); err != nil {
+		if errors.Is(err, repository.ErrTicketNameDuplicate) {
+			return helper.Conflict(repository.ErrTicketNameDuplicate.Error())
+		}
 		if errors.Is(err, repository.ErrTicketQuotaBelowSold) {
 			return helper.BadRequest(repository.ErrTicketQuotaBelowSold.Error())
 		}

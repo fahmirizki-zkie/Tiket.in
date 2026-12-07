@@ -20,19 +20,31 @@ func NewTicketTypeRepository(pool *pgxpool.Pool) *TicketTypeRepository {
 	return &TicketTypeRepository{pool: pool}
 }
 
+func isPgErrorCode(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
 func (r *TicketTypeRepository) Create(ctx context.Context, ticket *model.TicketType) error {
 	query := `
 		INSERT INTO ticket_types (event_id, name, price, quota, sold, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, now(), now())
 		RETURNING id, created_at, updated_at`
 
-	return r.pool.QueryRow(ctx, query,
+	err := r.pool.QueryRow(ctx, query,
 		ticket.EventID,
 		ticket.Name,
 		ticket.Price,
 		ticket.Quota,
 		ticket.Sold,
 	).Scan(&ticket.ID, &ticket.CreatedAt, &ticket.UpdatedAt)
+	if err != nil {
+		if isPgErrorCode(err, "23505") {
+			return ErrTicketNameDuplicate
+		}
+		return fmt.Errorf("Create ticket_type: %w", err)
+	}
+	return nil
 }
 
 func (r *TicketTypeRepository) FindByEventID(ctx context.Context, eventID int64) ([]model.TicketType, error) {
@@ -67,7 +79,7 @@ func (r *TicketTypeRepository) FindByEventID(ctx context.Context, eventID int64)
 		tickets = append(tickets, t)
 	}
 
-	return tickets, nil
+	return tickets, rows.Err()
 }
 
 func (r *TicketTypeRepository) FindByID(ctx context.Context, id int64) (*model.TicketType, error) {
@@ -203,6 +215,9 @@ func (r *TicketTypeRepository) Update(ctx context.Context, ticket *model.TicketT
 	err := r.pool.QueryRow(ctx, query, ticket.Name, ticket.Price, ticket.Quota, ticket.ID).
 		Scan(&ticket.Sold, &ticket.UpdatedAt)
 	if err != nil {
+		if isPgErrorCode(err, "23505") {
+			return ErrTicketNameDuplicate
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			current, findErr := r.FindByID(ctx, ticket.ID)
 			if findErr != nil {
@@ -223,8 +238,7 @@ func (r *TicketTypeRepository) Delete(ctx context.Context, id int64) error {
 	query := `DELETE FROM ticket_types WHERE id = $1 AND sold = 0`
 	cmd, err := r.pool.Exec(ctx, query, id)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		if isPgErrorCode(err, "23503") {
 			return ErrTicketInUse
 		}
 		return fmt.Errorf("Delete ticket_type: %w", err)
