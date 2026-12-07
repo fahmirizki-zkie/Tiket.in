@@ -25,7 +25,15 @@ func (r *CategoryRepository) Create(ctx context.Context, cat *model.Category) er
 		VALUES ($1)
 		RETURNING id, created_at`
 
-	return r.pool.QueryRow(ctx, query, cat.Name).Scan(&cat.ID, &cat.CreatedAt)
+	err := r.pool.QueryRow(ctx, query, cat.Name).Scan(&cat.ID, &cat.CreatedAt)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrCategoryNameDuplicate
+		}
+		return err
+	}
+	return nil
 }
 
 func (r *CategoryRepository) FindAll(ctx context.Context, q model.ListQuery) ([]model.Category, int, error) {
@@ -95,6 +103,10 @@ func (r *CategoryRepository) Update(ctx context.Context, id int, name string) (*
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrCategoryNameDuplicate
 		}
 		return nil, err
 	}

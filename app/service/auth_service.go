@@ -30,6 +30,18 @@ func NewAuthService(
 	}
 }
 
+// @Summary      Registrasi akun baru
+// @Description  Mendaftarkan akun dengan role peserta atau panitia. Role admin tidak dapat dipilih di sini; admin dibuat lewat seed atau PUT /users/{id}/role.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      model.RegisterRequest  true  "Data registrasi"
+// @Success      201      {object}  model.WebResponse{data=model.AuthResponse}
+// @Failure      400      {object}  model.ErrorResponse  "Body JSON tidak valid"
+// @Failure      409      {object}  model.ErrorResponse  "Email sudah terdaftar"
+// @Failure      415      {object}  model.ErrorResponse  "Content-Type harus application/json"
+// @Failure      422      {object}  model.ErrorResponse  "Validasi gagal"
+// @Router       /auth/register [post]
 func (s *AuthService) Register(c *fiber.Ctx) error {
 	var req model.RegisterRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -99,6 +111,18 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 	}, "")
 }
 
+// @Summary      Login
+// @Description  Login dengan email dan password. Mengembalikan token JWT dan data user.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      model.LoginRequest  true  "Kredensial login"
+// @Success      200      {object}  model.WebResponse{data=model.AuthResponse}
+// @Failure      400      {object}  model.ErrorResponse  "Body JSON tidak valid"
+// @Failure      401      {object}  model.ErrorResponse  "Email atau password salah"
+// @Failure      415      {object}  model.ErrorResponse  "Content-Type harus application/json"
+// @Failure      422      {object}  model.ErrorResponse  "Validasi gagal"
+// @Router       /auth/login [post]
 func (s *AuthService) Login(c *fiber.Ctx) error {
 	var req model.LoginRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -139,6 +163,15 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 	})
 }
 
+// @Summary      Profil user yang sedang login
+// @Description  Mengambil data user berdasarkan token JWT.
+// @Tags         Auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  model.WebResponse{data=model.User}
+// @Failure      401  {object}  model.ErrorResponse  "Token tidak ditemukan atau tidak valid"
+// @Failure      404  {object}  model.ErrorResponse  "User tidak ditemukan"
+// @Router       /auth/me [get]
 func (s *AuthService) GetMe(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok {
@@ -160,7 +193,21 @@ func (s *AuthService) GetMe(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "data user berhasil diambil", user)
 }
 
-// UpdateProfile: PUT /api/v1/auth/me (nama dan email milik sendiri).
+// @Summary      Update profil sendiri
+// @Description  Mengubah nama dan email milik user yang sedang login.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body      model.UpdateProfileRequest  true  "Nama dan email baru"
+// @Success      200      {object}  model.WebResponse{data=model.User}
+// @Failure      400      {object}  model.ErrorResponse  "Body JSON tidak valid"
+// @Failure      401      {object}  model.ErrorResponse  "Token tidak valid"
+// @Failure      404      {object}  model.ErrorResponse  "User tidak ditemukan"
+// @Failure      409      {object}  model.ErrorResponse  "Email sudah digunakan user lain"
+// @Failure      415      {object}  model.ErrorResponse  "Content-Type harus application/json"
+// @Failure      422      {object}  model.ErrorResponse  "Validasi gagal"
+// @Router       /auth/me [put]
 func (s *AuthService) UpdateProfile(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok {
@@ -212,7 +259,20 @@ func (s *AuthService) UpdateProfile(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "profil berhasil diperbarui", user)
 }
 
-// ChangePassword: PUT /api/v1/auth/me/password.
+// @Summary      Ganti password
+// @Description  Mengganti password setelah memverifikasi password lama. Token yang sudah terbit tetap berlaku sampai kedaluwarsa.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body      model.ChangePasswordRequest  true  "Password lama dan password baru"
+// @Success      200      {object}  model.WebResponse
+// @Failure      400      {object}  model.ErrorResponse  "Body JSON tidak valid"
+// @Failure      401      {object}  model.ErrorResponse  "Token tidak valid atau password lama salah"
+// @Failure      404      {object}  model.ErrorResponse  "User tidak ditemukan"
+// @Failure      415      {object}  model.ErrorResponse  "Content-Type harus application/json"
+// @Failure      422      {object}  model.ErrorResponse  "Validasi gagal"
+// @Router       /auth/me/password [put]
 func (s *AuthService) ChangePassword(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok {
