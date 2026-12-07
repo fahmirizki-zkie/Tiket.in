@@ -93,10 +93,11 @@ func healthCheck(pool *pgxpool.Pool, rdb *redis.Client) fiber.Handler {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)
 		defer cancel()
 
-		if pool != nil {
-			if err := pool.Ping(ctx); err != nil {
-				return helper.ServiceUnavailable("PostgreSQL tidak dapat dihubungi")
-			}
+		if pool == nil {
+			return helper.ServiceUnavailable("PostgreSQL belum tersambung")
+		}
+		if err := pool.Ping(ctx); err != nil {
+			return helper.ServiceUnavailable("PostgreSQL tidak dapat dihubungi")
 		}
 
 		redisStatus := "disconnected"

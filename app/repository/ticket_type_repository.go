@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tiket-in-backend/app/model"
@@ -191,26 +192,52 @@ func (r *TicketTypeRepository) DecrementSold(ctx context.Context, tx DBTX, id in
 	return nil
 }
 
-// Update memperbarui data jenis tiket (nama, harga, kuota)
+// Update memperbarui data jenis tiket secara atomik dan menolak bila kuota baru di bawah sold.
 func (r *TicketTypeRepository) Update(ctx context.Context, ticket *model.TicketType) error {
 	query := `
 		UPDATE ticket_types
 		SET name = $1, price = $2, quota = $3, updated_at = now()
-		WHERE id = $4
-		RETURNING updated_at`
+		WHERE id = $4 AND sold <= $3
+		RETURNING sold, updated_at`
 
-	return r.pool.QueryRow(ctx, query, ticket.Name, ticket.Price, ticket.Quota, ticket.ID).Scan(&ticket.UpdatedAt)
+	err := r.pool.QueryRow(ctx, query, ticket.Name, ticket.Price, ticket.Quota, ticket.ID).
+		Scan(&ticket.Sold, &ticket.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			current, findErr := r.FindByID(ctx, ticket.ID)
+			if findErr != nil {
+				return fmt.Errorf("Update ticket_type lookup: %w", findErr)
+			}
+			if current == nil {
+				return ErrTicketNotFound
+			}
+			return ErrTicketQuotaBelowSold
+		}
+		return fmt.Errorf("Update ticket_type: %w", err)
+	}
+	return nil
 }
 
-// Delete menghapus jenis tiket berdasarkan ID
+// Delete menghapus jenis tiket secara atomik hanya jika sold masih 0 dan belum terikat registrasi.
 func (r *TicketTypeRepository) Delete(ctx context.Context, id int64) error {
-	query := `DELETE FROM ticket_types WHERE id = $1`
+	query := `DELETE FROM ticket_types WHERE id = $1 AND sold = 0`
 	cmd, err := r.pool.Exec(ctx, query, id)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrTicketInUse
+		}
 		return fmt.Errorf("Delete ticket_type: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
-		return errors.New("tiket tidak ditemukan")
+		current, findErr := r.FindByID(ctx, id)
+		if findErr != nil {
+			return fmt.Errorf("Delete ticket_type lookup: %w", findErr)
+		}
+		if current == nil {
+			return ErrTicketNotFound
+		}
+		return ErrTicketInUse
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -513,6 +514,12 @@ func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 	}
 
 	if err := s.ticketTypeRepo.Update(ctx, ticket); err != nil {
+		if errors.Is(err, repository.ErrTicketQuotaBelowSold) {
+			return helper.BadRequest(repository.ErrTicketQuotaBelowSold.Error())
+		}
+		if errors.Is(err, repository.ErrTicketNotFound) {
+			return helper.NotFound(repository.ErrTicketNotFound.Error())
+		}
 		s.logger.Error("update ticket: gagal update", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
@@ -550,6 +557,12 @@ func (s *EventService) DeleteTicket(c *fiber.Ctx) error {
 	}
 
 	if err := s.ticketTypeRepo.Delete(ctx, ticket.ID); err != nil {
+		if errors.Is(err, repository.ErrTicketInUse) {
+			return helper.Conflict(repository.ErrTicketInUse.Error())
+		}
+		if errors.Is(err, repository.ErrTicketNotFound) {
+			return helper.NotFound(repository.ErrTicketNotFound.Error())
+		}
 		s.logger.Error("delete ticket: gagal hapus", slog.String("error", err.Error()))
 		return helper.Internal(err)
 	}
