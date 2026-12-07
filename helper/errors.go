@@ -14,7 +14,6 @@ const (
 	CodeNotFound         = "NOT_FOUND"
 	CodeConflict         = "CONFLICT"
 	CodeUnsupportedMedia = "UNSUPPORTED_MEDIA_TYPE"
-	CodeTooManyRequests  = "TOO_MANY_REQUESTS"
 	CodeInternal         = "INTERNAL_ERROR"
 )
 

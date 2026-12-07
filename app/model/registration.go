@@ -28,9 +28,3 @@ type CheckInRequest struct {
 	TicketCode string `json:"ticket_code" validate:"required,min=5,max=20"`
 }
 
-type RegistrationListQuery struct {
-	Status string `query:"status"`
-	Page   int    `query:"page"`
-	Limit  int    `query:"limit"`
-}
-
