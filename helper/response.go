@@ -37,23 +37,6 @@ func Created(c *fiber.Ctx, message string, data any, location string) error {
 	})
 }
 
-// Fail mengirim respon gagal standar
-func Fail(c *fiber.Ctx, status int, message string) error {
-	return c.Status(status).JSON(model.WebResponse{
-		Success: false,
-		Message: message,
-	})
-}
-
-// FailValidation mengirim respon 422 Unprocessable Entity
-func FailValidation(c *fiber.Ctx, fields map[string]string) error {
-	return c.Status(fiber.StatusUnprocessableEntity).JSON(model.WebResponse{
-		Success: false,
-		Message: "validasi gagal",
-		Errors:  fields,
-	})
-}
-
 // NoContent mengirim status 204
 func NoContent(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)

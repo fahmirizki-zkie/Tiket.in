@@ -10,4 +10,5 @@ var (
 	ErrTicketNotFound       = errors.New("jenis tiket tidak ditemukan")
 	ErrTicketQuotaBelowSold = errors.New("kuota tiket baru tidak boleh lebih kecil dari jumlah tiket yang sudah terjual")
 	ErrTicketInUse          = errors.New("jenis tiket sudah memiliki penjualan atau pendaftaran")
+	ErrTicketNameDuplicate  = errors.New("jenis tiket dengan nama tersebut sudah ada pada event ini")
 )
