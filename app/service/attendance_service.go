@@ -38,6 +38,21 @@ func NewAttendanceService(
 
 // CheckIn memvalidasi kode tiket lalu mencatat kehadiran peserta.
 // Hanya panitia penyelenggara event tersebut (atau admin) yang boleh check-in.
+// @Summary      Check-in peserta
+// @Description  Memverifikasi kode tiket dan mencatat kehadiran. Hanya panitia penyelenggara event tersebut atau admin. Satu tiket hanya bisa di-check-in sekali, dan check-in ditolak untuk event yang dibatalkan atau masih draft.
+// @Tags         attendances
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body      model.CheckInRequest  true  "Kode tiket"
+// @Success      201      {object}  model.WebResponse{data=model.Attendance}
+// @Failure      400      {object}  model.WebResponse  "Body tidak valid atau event tidak aktif"
+// @Failure      401      {object}  model.WebResponse  "Token tidak valid"
+// @Failure      403      {object}  model.WebResponse  "Bukan penyelenggara event"
+// @Failure      404      {object}  model.WebResponse  "Kode tiket tidak ditemukan"
+// @Failure      409      {object}  model.WebResponse  "Tiket sudah digunakan"
+// @Failure      422      {object}  model.WebResponse  "Validasi gagal"
+// @Router       /attendances/check-in [post]
 func (s *AttendanceService) CheckIn(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(int64)
 	if !ok || userID <= 0 {
