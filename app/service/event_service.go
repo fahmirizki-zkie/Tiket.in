@@ -304,12 +304,12 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 
 	blankFields := map[string]string{}
 	if trimmed, msg := TrimOptionalField(req.Title); msg != "" {
-		blankFields["Title"] = msg
+		blankFields["title"] = msg
 	} else {
 		req.Title = trimmed
 	}
 	if trimmed, msg := TrimOptionalField(req.Location); msg != "" {
-		blankFields["Location"] = msg
+		blankFields["location"] = msg
 	} else {
 		req.Location = trimmed
 	}

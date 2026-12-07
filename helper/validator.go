@@ -1,10 +1,24 @@
 package helper
 
 import (
+	"errors"
+	"reflect"
+	"strings"
+
 	"github.com/go-playground/validator/v10"
 )
 
 var validate = validator.New()
+
+func init() {
+	validate.RegisterTagNameFunc(func(fld reflect.StructField) string {
+		name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
+		if name == "-" || name == "" {
+			return fld.Name
+		}
+		return name
+	})
+}
 
 func ValidateStruct(s any) map[string]string {
 	err := validate.Struct(s)
@@ -12,8 +26,13 @@ func ValidateStruct(s any) map[string]string {
 		return nil
 	}
 
+	var verrs validator.ValidationErrors
+	if !errors.As(err, &verrs) {
+		return map[string]string{"request": "data tidak valid"}
+	}
+
 	fields := make(map[string]string)
-	for _, e := range err.(validator.ValidationErrors) {
+	for _, e := range verrs {
 		fields[e.Field()] = msgForTag(e)
 	}
 	return fields
