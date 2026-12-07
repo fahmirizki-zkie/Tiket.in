@@ -379,3 +379,26 @@ func TestValidateEventCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestTrimOptionalField(t *testing.T) {
+	tests := []struct {
+		name        string
+		raw         string
+		wantTrimmed string
+		wantErr     string
+	}{
+		{name: "omitted empty string", raw: "", wantTrimmed: "", wantErr: ""},
+		{name: "valid with padding", raw: "  Seminar Go  ", wantTrimmed: "Seminar Go", wantErr: ""},
+		{name: "whitespace only rejected", raw: "   ", wantTrimmed: "", wantErr: "tidak boleh hanya berisi spasi"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotTrimmed, gotErr := TrimOptionalField(tt.raw)
+			if gotTrimmed != tt.wantTrimmed || gotErr != tt.wantErr {
+				t.Errorf("TrimOptionalField(%q) = (%q, %q), want (%q, %q)",
+					tt.raw, gotTrimmed, gotErr, tt.wantTrimmed, tt.wantErr)
+			}
+		})
+	}
+}
