@@ -111,3 +111,15 @@ func ValidateEventUpdateStatus(newStatus string) string {
 	}
 	return ""
 }
+
+// TrimOptionalField membersihkan spasi dan menolak field opsional yang sengaja diisi spasi saja
+func TrimOptionalField(raw string) (string, string) {
+	if raw == "" {
+		return "", ""
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", "tidak boleh hanya berisi spasi"
+	}
+	return trimmed, ""
+}

@@ -52,10 +52,11 @@ func NewEventService(
 // @Failure      500          {object}  model.ErrorResponse
 // @Router       /events [get]
 func (s *EventService) List(c *fiber.Ctx) error {
+	lp := helper.ParseListQuery(c)
 	q := model.EventListQuery{
-		Page:       c.QueryInt("page", 1),
-		Limit:      c.QueryInt("limit", 10),
-		Search:     strings.TrimSpace(c.Query("search")),
+		Page:       lp.Page,
+		Limit:      lp.Limit,
+		Search:     lp.Search,
 		CategoryID: int64(c.QueryInt("category_id", 0)),
 		Status:     strings.TrimSpace(c.Query("status")),
 	}
@@ -172,11 +173,8 @@ func (s *EventService) Create(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
-	if s.catRepo != nil {
-		cat, err := s.catRepo.FindByID(ctx, int(req.CategoryID))
-		if err != nil || cat == nil {
-			return helper.BadRequest("kategori yang dipilih tidak valid atau tidak ditemukan")
-		}
+	if err := s.ensureCategoryExists(ctx, req.CategoryID, "event create", "kategori yang dipilih tidak valid atau tidak ditemukan"); err != nil {
+		return err
 	}
 
 	event := model.Event{
@@ -196,6 +194,22 @@ func (s *EventService) Create(c *fiber.Ctx) error {
 	}
 
 	return helper.Created(c, "event berhasil dibuat", event, fmt.Sprintf("/api/v1/events/%d", event.ID))
+}
+
+// ensureCategoryExists memvalidasi keberadaan kategori sekaligus memisahkan error DB dari 400.
+func (s *EventService) ensureCategoryExists(ctx context.Context, categoryID int64, op, notFoundMsg string) error {
+	if s.catRepo == nil {
+		return nil
+	}
+	cat, err := s.catRepo.FindByID(ctx, int(categoryID))
+	if err != nil {
+		s.logger.Error(op+": gagal cek kategori", slog.String("error", err.Error()))
+		return helper.Internal(err)
+	}
+	if cat == nil {
+		return helper.BadRequest(notFoundMsg)
+	}
+	return nil
 }
 
 // loadAuthorizedEvent memvalidasi :id event, kepemilikan user/admin, dan status modifikasi event.
@@ -288,25 +302,38 @@ func (s *EventService) Update(c *fiber.Ctx) error {
 		return helper.BadRequest("body JSON tidak valid")
 	}
 
+	blankFields := map[string]string{}
+	if trimmed, msg := TrimOptionalField(req.Title); msg != "" {
+		blankFields["Title"] = msg
+	} else {
+		req.Title = trimmed
+	}
+	if trimmed, msg := TrimOptionalField(req.Location); msg != "" {
+		blankFields["Location"] = msg
+	} else {
+		req.Location = trimmed
+	}
+	if len(blankFields) > 0 {
+		return helper.Validation(blankFields)
+	}
+	req.Status = strings.TrimSpace(req.Status)
+
 	if fields := helper.ValidateStruct(req); fields != nil {
 		return helper.Validation(fields)
 	}
 
 	if req.Title != "" {
-		existing.Title = strings.TrimSpace(req.Title)
+		existing.Title = req.Title
 	}
 	if req.Description != nil {
 		existing.Description = strings.TrimSpace(*req.Description)
 	}
 	if req.Location != "" {
-		existing.Location = strings.TrimSpace(req.Location)
+		existing.Location = req.Location
 	}
 	if req.CategoryID > 0 {
-		if s.catRepo != nil {
-			cat, err := s.catRepo.FindByID(ctx, int(req.CategoryID))
-			if err != nil || cat == nil {
-				return helper.BadRequest("kategori tidak ditemukan")
-			}
+		if err := s.ensureCategoryExists(ctx, req.CategoryID, "event update", "kategori tidak ditemukan"); err != nil {
+			return err
 		}
 		existing.CategoryID = req.CategoryID
 	}
@@ -482,13 +509,18 @@ func (s *EventService) UpdateTicket(c *fiber.Ctx) error {
 		return helper.BadRequest("body JSON tidak valid")
 	}
 
+	if req.Name != nil {
+		trimmed := strings.TrimSpace(*req.Name)
+		req.Name = &trimmed
+	}
+
 	if fields := helper.ValidateStruct(req); fields != nil {
 		return helper.Validation(fields)
 	}
 
 	if req.Name != nil {
-		name := strings.TrimSpace(*req.Name)
-		if name != "" && !strings.EqualFold(name, ticket.Name) {
+		name := *req.Name
+		if !strings.EqualFold(name, ticket.Name) {
 			existingTicket, err := s.ticketTypeRepo.FindByNameAndEventID(ctx, event.ID, name)
 			if err != nil {
 				s.logger.Error("update ticket: gagal cek nama", slog.String("error", err.Error()))
