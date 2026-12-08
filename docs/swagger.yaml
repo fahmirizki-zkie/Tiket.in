@@ -1,10 +1,72 @@
 basePath: /api/v1
 definitions:
+  model.Attendance:
+    properties:
+      checked_in_at:
+        type: string
+      checked_in_by:
+        type: integer
+      event_title:
+        type: string
+      id:
+        type: integer
+      registration_id:
+        type: integer
+      ticket_code:
+        description: field tambahan untuk response, tidak disimpan di tabel
+        type: string
+    type: object
+  model.AuthResponse:
+    properties:
+      token:
+        type: string
+      user:
+        $ref: '#/definitions/model.User'
+    type: object
   model.CancelEventRequest:
     properties:
       reason:
         maxLength: 500
         type: string
+    type: object
+  model.Category:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  model.CategoryRequest:
+    properties:
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+    required:
+    - name
+    type: object
+  model.ChangePasswordRequest:
+    properties:
+      new_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      old_password:
+        type: string
+    required:
+    - new_password
+    - old_password
+    type: object
+  model.CheckInRequest:
+    properties:
+      ticket_code:
+        maxLength: 20
+        minLength: 5
+        type: string
+    required:
+    - ticket_code
     type: object
   model.CreateEventRequest:
     properties:
@@ -31,6 +93,13 @@ definitions:
     - location
     - start_at
     - title
+    type: object
+  model.CreateRegistrationRequest:
+    properties:
+      ticket_type_id:
+        type: integer
+    required:
+    - ticket_type_id
     type: object
   model.CreateTicketTypeRequest:
     properties:
@@ -132,6 +201,16 @@ definitions:
       updated_at:
         type: string
     type: object
+  model.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
   model.Meta:
     properties:
       limit:
@@ -142,6 +221,61 @@ definitions:
         type: integer
       total_pages:
         type: integer
+    type: object
+  model.RegisterRequest:
+    properties:
+      email:
+        maxLength: 100
+        type: string
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      role:
+        enum:
+        - peserta
+        - panitia
+        type: string
+    required:
+    - email
+    - name
+    - password
+    - role
+    type: object
+  model.Registration:
+    properties:
+      event_id:
+        type: integer
+      event_location:
+        type: string
+      event_start_at:
+        type: string
+      event_title:
+        description: field hasil JOIN
+        type: string
+      id:
+        type: integer
+      registered_at:
+        type: string
+      status:
+        description: registered, cancelled, checked_in
+        type: string
+      ticket_code:
+        type: string
+      ticket_type_id:
+        type: integer
+      ticket_type_name:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: integer
+      user_name:
+        type: string
     type: object
   model.TicketType:
     properties:
@@ -191,6 +325,19 @@ definitions:
         minLength: 3
         type: string
     type: object
+  model.UpdateProfileRequest:
+    properties:
+      email:
+        maxLength: 100
+        type: string
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+    required:
+    - email
+    - name
+    type: object
   model.UpdateTicketTypeRequest:
     properties:
       name:
@@ -202,6 +349,19 @@ definitions:
         type: number
       quota:
         type: integer
+    type: object
+  model.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      role:
+        type: string
     type: object
   model.WebResponse:
     properties:
@@ -220,6 +380,477 @@ info:
   title: Tiket.in Backend API
   version: "1.0"
 paths:
+  /attendances/check-in:
+    post:
+      consumes:
+      - application/json
+      description: Memverifikasi kode tiket dan mencatat kehadiran. Hanya panitia
+        penyelenggara event tersebut atau admin. Satu tiket hanya bisa di-check-in
+        sekali, dan check-in ditolak untuk event yang dibatalkan atau masih draft.
+      parameters:
+      - description: Kode tiket
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CheckInRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Attendance'
+              type: object
+        "400":
+          description: Body tidak valid atau event tidak aktif
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "403":
+          description: Bukan penyelenggara event
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "404":
+          description: Kode tiket tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "409":
+          description: Tiket sudah digunakan
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+      security:
+      - BearerAuth: []
+      summary: Check-in peserta
+      tags:
+      - attendances
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Login dengan email dan password. Mengembalikan token JWT dan data
+        user.
+      parameters:
+      - description: Kredensial login
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AuthResponse'
+              type: object
+        "400":
+          description: Body JSON tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Email atau password salah
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Login
+      tags:
+      - Auth
+  /auth/me:
+    get:
+      description: Mengambil data user berdasarkan token JWT.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Token tidak ditemukan atau tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: User tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Profil user yang sedang login
+      tags:
+      - Auth
+    put:
+      consumes:
+      - application/json
+      description: Mengubah nama dan email milik user yang sedang login.
+      parameters:
+      - description: Nama dan email baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: Body JSON tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: User tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Email sudah digunakan user lain
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update profil sendiri
+      tags:
+      - Auth
+  /auth/me/password:
+    put:
+      consumes:
+      - application/json
+      description: Mengganti password setelah memverifikasi password lama. Token yang
+        sudah terbit tetap berlaku sampai kedaluwarsa.
+      parameters:
+      - description: Password lama dan password baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "400":
+          description: Body JSON tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Token tidak valid atau password lama salah
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: User tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ganti password
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Mendaftarkan akun dengan role peserta atau panitia. Role admin
+        tidak dapat dipilih di sini; admin dibuat lewat seed atau PUT /users/{id}/role.
+      parameters:
+      - description: Data registrasi
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AuthResponse'
+              type: object
+        "400":
+          description: Body JSON tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Email sudah terdaftar
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Registrasi akun baru
+      tags:
+      - Auth
+  /categories:
+    get:
+      description: Publik. Mendukung pencarian, pengurutan, dan pagination.
+      parameters:
+      - default: 1
+        description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Jumlah data per halaman
+        in: query
+        name: limit
+        type: integer
+      - description: Kata kunci nama kategori
+        in: query
+        name: search
+        type: string
+      - description: Kolom pengurutan
+        enum:
+        - id
+        - name
+        in: query
+        name: sort
+        type: string
+      - description: Arah pengurutan
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Category'
+                  type: array
+                meta:
+                  $ref: '#/definitions/model.Meta'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar kategori event
+      tags:
+      - Categories
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Nama kategori
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Category'
+              type: object
+        "400":
+          description: Body JSON tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Bukan admin
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Nama kategori sudah digunakan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambah kategori (admin)
+      tags:
+      - Categories
+  /categories/{id}:
+    delete:
+      description: Kategori yang masih dipakai oleh event tidak dapat dihapus.
+      parameters:
+      - description: ID kategori
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: Kategori berhasil dihapus
+        "400":
+          description: ID tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Bukan admin
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Kategori tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Kategori masih digunakan oleh event
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus kategori (admin)
+      tags:
+      - Categories
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID kategori
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Nama kategori baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Category'
+              type: object
+        "400":
+          description: ID atau body tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Bukan admin
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Kategori tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Nama kategori sudah digunakan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: Content-Type harus application/json
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah kategori (admin)
+      tags:
+      - Categories
   /events:
     get:
       description: Mengambil daftar event publik dengan pencarian, filter kategori/status,
@@ -689,6 +1320,146 @@ paths:
       summary: Update jenis tiket event
       tags:
       - Ticket Types
+  /registrations:
+    post:
+      consumes:
+      - application/json
+      description: Mendaftarkan peserta yang login ke event dan menerbitkan kode tiket
+        unik. Proses berjalan dalam satu transaksi dengan row lock pada jenis tiket
+        sehingga kuota aman dari race condition.
+      parameters:
+      - description: Data pendaftaran
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateRegistrationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Registration'
+              type: object
+        "400":
+          description: Body tidak valid atau event tidak dibuka
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "404":
+          description: Jenis tiket atau event tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "409":
+          description: Kuota habis atau sudah terdaftar
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "422":
+          description: Validasi gagal
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar tiket event
+      tags:
+      - registrations
+  /registrations/{id}/cancel:
+    put:
+      description: Membatalkan tiket milik peserta yang login dan mengembalikan kuota.
+        Hanya untuk tiket berstatus registered pada event yang belum dimulai.
+      parameters:
+      - description: ID pendaftaran
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Registration'
+              type: object
+        "400":
+          description: ID tidak valid atau event sudah dimulai
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "403":
+          description: Tiket bukan milik Anda
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "404":
+          description: Pendaftaran tidak ditemukan
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+        "409":
+          description: Tiket sudah dibatalkan atau sudah dipakai
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+      security:
+      - BearerAuth: []
+      summary: Batalkan tiket
+      tags:
+      - registrations
+  /registrations/me:
+    get:
+      description: Mengambil tiket milik peserta yang sedang login beserta judul event
+        dan jenis tiketnya.
+      parameters:
+      - description: 'Filter status: registered, cancelled, checked_in'
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Jumlah per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Registration'
+                  type: array
+              type: object
+        "401":
+          description: Token tidak valid
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar tiket saya
+      tags:
+      - registrations
 securityDefinitions:
   BearerAuth:
     description: 'Masukkan token JWT dengan format: Bearer <token>'
